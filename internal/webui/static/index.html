@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hook Reminder</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-icon">🔔</div><div><strong>Hook Reminder</strong><span>桌面提醒器</span></div></div>
+    <nav>
+      <button class="nav-item active" data-page="hooks"><span>⌁</span>Hook 管理</button>
+      <button class="nav-item" data-page="character"><span>♙</span>角色设置</button>
+      <button class="nav-item" data-page="notifications"><span>▣</span>通知设置</button>
+      <button class="nav-item" data-page="general"><span>⚙</span>通用设置</button>
+      <button class="nav-item" data-page="about"><span>?</span>关于</button>
+    </nav>
+    <div class="server-card" id="serverCard"><span class="status-dot"></span><div><strong>加载中</strong><small>读取监听状态</small></div></div>
+  </aside>
+  <main class="content">
+    <section class="page active" id="page-hooks">
+      <header class="page-header"><div><h1>Hook 管理</h1><p>为不同服务器和自动化任务创建独立的通知入口。</p></div><button class="button primary" id="addHook">＋ 新增 Hook</button></header>
+      <div class="notice-strip"><span>监听地址</span><select id="baseAddress" aria-label="监听地址"></select><button class="icon-button" id="copyBase">⧉</button></div>
+      <div class="panel table-panel">
+        <table><thead><tr><th>名称</th><th>Hook 地址</th><th>提醒状态</th><th>状态</th><th class="right">操作</th></tr></thead><tbody id="hookRows"></tbody></table>
+      </div>
+      <div class="panel usage-panel">
+        <div class="panel-title-row"><div><h2>调用示例</h2><p>复制后放到 Shell 脚本成功或失败的结束位置。</p></div><select id="sampleHook"></select></div>
+        <pre id="curlExample"></pre><button class="button subtle" id="copyCurl">复制 curl 命令</button>
+      </div>
+    </section>
+
+    <section class="page" id="page-character">
+      <header class="page-header"><div><h1>角色设置</h1><p>动态角色常驻桌面，根据 Hook 状态切换动画。</p></div><button class="button subtle" id="resetCharacter">恢复默认角色</button></header>
+      <div class="two-column">
+        <div class="panel character-preview-panel">
+          <div class="panel-title-row"><div><h2>当前角色</h2><p id="packageName">默认小助手</p></div><label class="switch-row compact"><input type="checkbox" id="characterEnabled"><span class="switch"></span>显示</label></div>
+          <div class="character-preview"><img id="characterPreview" src="/api/character/image?state=idle" alt="角色预览"></div>
+          <div class="button-row wrap">
+            <button class="button subtle preview" data-state="idle">待机</button><button class="button subtle preview" data-state="success">成功</button><button class="button subtle preview" data-state="failed">失败</button><button class="button subtle preview" data-state="warning">警告</button>
+          </div>
+        </div>
+        <div class="panel settings-panel">
+          <h2>显示设置</h2>
+          <div class="field-row"><label>角色宽度</label><div class="range-line"><input type="range" id="characterWidth" min="100" max="600" step="10"><span id="characterWidthValue"></span></div></div>
+          <div class="field-row"><label>角色高度</label><div class="range-line"><input type="range" id="characterHeight" min="100" max="600" step="10"><span id="characterHeightValue"></span></div></div>
+          <div class="field-row"><label>透明度</label><div class="range-line"><input type="range" id="characterOpacity" min="20" max="100" step="1"><span id="characterOpacityValue"></span></div></div>
+          <label class="switch-row"><input type="checkbox" id="alwaysOnTop"><span class="switch"></span>始终置顶</label>
+          <label class="switch-row"><input type="checkbox" id="clickThrough"><span class="switch"></span>鼠标穿透</label>
+          <p class="hint">关闭鼠标穿透后，可以拖动角色改变桌面位置。</p>
+        </div>
+      </div>
+      <div class="panel animation-panel"><div class="panel-title-row"><div><h2>动画文件</h2><p>支持 GIF 和 PNG；GIF 会在桌面持续播放。</p></div></div><div class="animation-grid" id="animationGrid"></div></div>
+    </section>
+
+    <section class="page" id="page-notifications">
+      <header class="page-header"><div><h1>通知设置</h1><p>控制系统通知、声音和桌面角色。</p></div><button class="button primary" data-test="success">发送测试通知</button></header>
+      <div class="panel settings-panel wide">
+        <label class="switch-row"><input type="checkbox" id="systemNotification"><span class="switch"></span><div><strong>Windows 系统通知</strong><small>通过任务栏托盘显示即时通知。</small></div></label>
+        <label class="switch-row"><input type="checkbox" id="soundNotification"><span class="switch"></span><div><strong>提示音</strong><small>成功、失败和警告使用不同声音。</small></div></label>
+        <label class="switch-row"><input type="checkbox" id="characterNotification"><span class="switch"></span><div><strong>角色提醒</strong><small>切换对应的桌面角色动画。</small></div></label>
+        <div class="field-row horizontal-field"><div><strong>状态持续时间</strong><small>到期后自动恢复待机动画。</small></div><select id="duration"><option value="3000">3 秒</option><option value="5000">5 秒</option><option value="8000">8 秒</option><option value="10000">10 秒</option><option value="15000">15 秒</option></select></div>
+        <div class="test-grid"><button class="test-card success" data-test="success"><span>✓</span><strong>成功通知</strong></button><button class="test-card failed" data-test="failed"><span>×</span><strong>失败通知</strong></button><button class="test-card warning" data-test="warning"><span>!</span><strong>警告通知</strong></button></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-general">
+      <header class="page-header"><div><h1>通用设置</h1><p>配置监听范围、端口和启动方式。</p></div></header>
+      <div class="panel settings-panel wide">
+        <label class="switch-row"><input type="checkbox" id="listenerEnabled"><span class="switch"></span><div><strong>启用 Hook 监听</strong><small>关闭后所有 Hook 暂停接收。</small></div></label>
+        <div class="field-row horizontal-field"><div><strong>监听端口</strong><small>建议使用 1024 以上端口。</small></div><input type="number" id="listenerPort" min="1024" max="65535"></div>
+        <div class="field-row horizontal-field"><div><strong>监听范围</strong><small>局域网模式用于接收其他服务器请求。</small></div><select id="listenerHost"><option value="0.0.0.0">局域网（0.0.0.0）</option><option value="127.0.0.1">仅本机（127.0.0.1）</option></select></div>
+        <label class="switch-row"><input type="checkbox" id="autoStart"><span class="switch"></span><div><strong>开机启动</strong><small>登录 Windows 后自动在后台运行。</small></div></label>
+        <label class="switch-row"><input type="checkbox" id="minimizeToTray"><span class="switch"></span><div><strong>托盘后台运行</strong><small>配置窗口关闭后，Hook 服务仍保持运行。</small></div></label>
+        <div class="button-row"><button class="button primary" id="saveGeneral">保存设置</button></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-about">
+      <header class="page-header"><div><h1>关于</h1><p>轻量级 Windows 桌面 Webhook 提醒器。</p></div></header>
+      <div class="panel about-panel"><div class="about-icon">🔔</div><h2>Hook Reminder</h2><p>版本 <span id="version">1.0.0</span></p><div class="about-list"><div><span>数据策略</span><strong>不保存通知历史</strong></div><div><span>Hook 数量</span><strong>最多 100 个</strong></div><div><span>认证方式</span><strong>Bearer Token</strong></div><div><span>运行环境</span><strong>Windows 10 / 11 x64</strong></div></div></div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal-backdrop hidden" id="modal"><div class="modal"><div class="modal-header"><div><h2 id="modalTitle">编辑 Hook</h2><p>配置独立地址和提醒状态。</p></div><button class="icon-button" id="closeModal">×</button></div><form id="hookForm">
+  <input type="hidden" id="originalId">
+  <label class="form-field"><span>名称</span><input id="hookName" maxlength="80" required></label>
+  <label class="form-field"><span>Hook ID</span><input id="hookId" maxlength="64" pattern="[a-zA-Z0-9_-]+" required><small>创建后不可修改。</small></label>
+  <label class="form-field"><span>Token</span><div class="input-action"><input id="hookToken" readonly><button type="button" class="button subtle" id="newToken">重新生成</button></div></label>
+  <label class="switch-row"><input type="checkbox" id="hookEnabled"><span class="switch"></span>启用 Hook</label>
+  <div class="form-field"><span>提醒状态</span><div class="check-grid"><label><input type="checkbox" id="nSuccess">成功</label><label><input type="checkbox" id="nFailed">失败</label><label><input type="checkbox" id="nWarning">警告</label><label><input type="checkbox" id="nInfo">普通</label></div></div>
+  <label class="form-field"><span>备注</span><textarea id="hookNote" rows="3" maxlength="500"></textarea></label>
+  <div class="modal-actions"><button type="button" class="button subtle" id="cancelModal">取消</button><button type="submit" class="button primary">保存</button></div>
+</form></div></div>
+<input type="file" id="animationFile" accept="image/gif,image/png" hidden>
+<script src="/app.js"></script>
+</body>
+</html>

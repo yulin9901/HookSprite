@@ -1,0 +1,9 @@
+{
+  "name": "我的桌面角色",
+  "animations": {
+    "idle": "idle.gif",
+    "success": "success.gif",
+    "failed": "failed.gif",
+    "warning": "warning.gif"
+  }
+}

@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+
+      - name: Check formatting
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Recurse -Filter *.go -File | ForEach-Object FullName
+          $diff = & gofmt -d $files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($diff) { $diff; exit 1 }
+
+      - name: Run tests
+        run: go test ./internal/core ./internal/webui
+
+      - name: Build Windows application
+        run: go build -trimpath -ldflags="-s -w -H windowsgui" -o build/HookReminder.exe ./cmd/hookreminder

@@ -1,0 +1,22 @@
+# Build output and installer payloads
+/build/
+/cmd/installer/payload/*
+!/cmd/installer/payload/.gitkeep
+
+# Local runtime/configuration files
+config.json
+*.broken
+*.tmp
+*.log
+runtime/
+runtime-files/
+
+# Go/editor/OS files
+.gocache/
+.gomodcache/
+.gopath/
+vendor/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
