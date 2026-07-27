@@ -35,8 +35,13 @@ type NotificationConfig struct {
 }
 
 type AppConfig struct {
-	AutoStart      bool `json:"autoStart"`
-	MinimizeToTray bool `json:"minimizeToTray"`
+	AutoStart               bool      `json:"autoStart"`
+	MinimizeToTray          bool      `json:"minimizeToTray"`
+	WindowWidth             int       `json:"windowWidth"`
+	WindowHeight            int       `json:"windowHeight"`
+	WindowPosition          *Position `json:"windowPosition,omitempty"`
+	WindowMaximized         bool      `json:"windowMaximized"`
+	WindowLayoutInitialized bool      `json:"windowLayoutInitialized"`
 }
 
 type CharacterConfig struct {
@@ -99,11 +104,11 @@ func DefaultConfig() Config {
 		Version:       1,
 		Listener:      ListenerConfig{Enabled: true, Host: "0.0.0.0", Port: 18080},
 		Notifications: NotificationConfig{System: true, Sound: true, Character: true, DurationMS: 5000},
-		App:           AppConfig{AutoStart: true, MinimizeToTray: true},
+		App:           AppConfig{AutoStart: true, MinimizeToTray: true, WindowWidth: 520, WindowHeight: 640},
 		Character: CharacterConfig{
 			Enabled: true, PackageName: "默认小助手",
 			Animations: map[string]string{"idle": "", "success": "", "failed": "", "warning": ""},
-			Width:      220, Height: 220, Opacity: 0.96, AlwaysOnTop: true,
+			Width:      260, Height: 260, Opacity: 0.96, AlwaysOnTop: true,
 		},
 		Hooks: []HookConfig{{
 			ID: "db-backup", Name: "数据库备份", Token: RandomToken(), Enabled: true,
@@ -147,6 +152,11 @@ func NormalizeConfig(c Config) Config {
 	}
 	c.Listener.Port = clampInt(c.Listener.Port, 1024, 65535, d.Listener.Port)
 	c.Notifications.DurationMS = clampInt(c.Notifications.DurationMS, 1000, 30000, d.Notifications.DurationMS)
+	c.App.WindowWidth = clampInt(c.App.WindowWidth, 420, 2000, d.App.WindowWidth)
+	c.App.WindowHeight = clampInt(c.App.WindowHeight, 480, 1600, d.App.WindowHeight)
+	if c.App.WindowPosition != nil && (c.App.WindowPosition.X <= -30000 || c.App.WindowPosition.X >= 100000 || c.App.WindowPosition.Y <= -30000 || c.App.WindowPosition.Y >= 100000) {
+		c.App.WindowPosition = nil
+	}
 	c.Character.Width = clampInt(c.Character.Width, 100, 600, d.Character.Width)
 	c.Character.Height = clampInt(c.Character.Height, 100, 600, d.Character.Height)
 	c.Character.Opacity = clampFloat(c.Character.Opacity, 0.2, 1, d.Character.Opacity)

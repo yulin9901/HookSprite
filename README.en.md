@@ -105,7 +105,9 @@ In Character Settings, upload a GIF or PNG for each state:
 - failed: failed task
 - warning: warning task
 
-GIF files are animated; PNG files are displayed as static images. Custom files are stored below %APPDATA%\HookReminder\characters\custom.
+GIF files are animated; PNG files are displayed as static images. The default character is a white-haired, blue-eyed catgirl desktop pet with idle breathing, success bounce, failed shake, and warning motion. It uses a frameless transparent window, stays on top by default, and docks near the lower-right corner; when click-through is disabled, dragging has momentum and snaps to screen edges.
+
+The pet uses PetDex-style interactions: left-drag to move, double-click to open the main window, and right-click to cycle through idle, running, waving, waiting, review, jumping, success, warning, and failed states. Unconfigured states fall back to the idle GIF. Custom files are stored below %APPDATA%\HookReminder\characters\custom.
 
 ## Development and build
 

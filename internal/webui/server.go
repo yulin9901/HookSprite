@@ -33,6 +33,7 @@ type Assets struct {
 type Callbacks struct {
 	OnConfigChanged func(oldConfig, newConfig core.Config)
 	OnTest          func(status string)
+	OnHookTest      func(hook core.HookConfig, status string)
 }
 
 type Server struct {
@@ -48,11 +49,20 @@ type Server struct {
 }
 
 type stateResponse struct {
-	Config        core.Config        `json:"config"`
-	ListenerState core.ListenerState `json:"listenerState"`
-	BaseAddresses []string           `json:"baseAddresses"`
-	AppVersion    string             `json:"appVersion"`
-	ConfigPath    string             `json:"configPath"`
+	Config         core.Config        `json:"config"`
+	ListenerState  core.ListenerState `json:"listenerState"`
+	BaseAddresses  []string           `json:"baseAddresses"`
+	AppVersion     string             `json:"appVersion"`
+	ConfigPath     string             `json:"configPath"`
+	CharacterState characterState     `json:"characterState"`
+}
+
+type characterState struct {
+	Enabled        bool              `json:"enabled"`
+	Status         string            `json:"status"`
+	ImagePath      string            `json:"imagePath"`
+	AnimationPaths map[string]string `json:"animationPaths"`
+	EventVersion   int64             `json:"eventVersion"`
 }
 
 func randomToken() string {
@@ -74,6 +84,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/", s.handleRoot)
 	mux.HandleFunc("/styles.css", s.handleStatic)
 	mux.HandleFunc("/app.js", s.handleStatic)
+	mux.HandleFunc("/js/", s.handleStatic)
 	mux.HandleFunc("/api/state", s.auth(s.handleState))
 	mux.HandleFunc("/api/settings", s.auth(s.handleSettings))
 	mux.HandleFunc("/api/hooks", s.auth(s.handleHooks))
@@ -222,7 +233,34 @@ func (s *Server) state() stateResponse {
 	if len(addresses) == 0 {
 		addresses = append(addresses, fmt.Sprintf("http://127.0.0.1:%d", cfg.Listener.Port))
 	}
-	return stateResponse{Config: cfg, ListenerState: s.HookServer.State(), BaseAddresses: addresses, AppVersion: s.Version, ConfigPath: s.Store.Path()}
+	return stateResponse{Config: cfg, ListenerState: s.HookServer.State(), BaseAddresses: addresses, AppVersion: s.Version, ConfigPath: s.Store.Path(), CharacterState: s.characterState()}
+}
+
+func (s *Server) characterState() characterState {
+	state := characterState{AnimationPaths: map[string]string{}}
+	if s.Assets.DataDir == "" {
+		return state
+	}
+	data, err := os.ReadFile(filepath.Join(s.Assets.DataDir, "runtime", "desktop-state.json"))
+	if err != nil {
+		return state
+	}
+	var stored struct {
+		Enabled        bool              `json:"enabled"`
+		Status         string            `json:"status"`
+		ImagePath      string            `json:"imagePath"`
+		AnimationPaths map[string]string `json:"animationPaths"`
+		EventVersion   int64             `json:"eventVersion"`
+	}
+	if json.Unmarshal(data, &stored) != nil {
+		return state
+	}
+	state.Enabled = stored.Enabled
+	state.Status = stored.Status
+	state.ImagePath = stored.ImagePath
+	state.AnimationPaths = stored.AnimationPaths
+	state.EventVersion = stored.EventVersion
+	return state
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
@@ -252,12 +290,13 @@ type settingsPatch struct {
 		MinimizeToTray boolPtr `json:"minimizeToTray"`
 	} `json:"app"`
 	Character *struct {
-		Enabled      boolPtr  `json:"enabled"`
-		Width        *int     `json:"width"`
-		Height       *int     `json:"height"`
-		Opacity      *float64 `json:"opacity"`
-		AlwaysOnTop  boolPtr  `json:"alwaysOnTop"`
-		ClickThrough boolPtr  `json:"clickThrough"`
+		Enabled      boolPtr        `json:"enabled"`
+		Width        *int           `json:"width"`
+		Height       *int           `json:"height"`
+		Opacity      *float64       `json:"opacity"`
+		AlwaysOnTop  boolPtr        `json:"alwaysOnTop"`
+		ClickThrough boolPtr        `json:"clickThrough"`
+		Position     *core.Position `json:"position"`
 	} `json:"character"`
 }
 
@@ -324,6 +363,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			if p.Character.ClickThrough != nil {
 				c.Character.ClickThrough = *p.Character.ClickThrough
+			}
+			if p.Character.Position != nil {
+				position := *p.Character.Position
+				c.Character.Position = &position
 			}
 		}
 		return nil
@@ -417,6 +460,30 @@ func (s *Server) handleHookItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]string{"token": token})
+		return
+	}
+	if len(parts) == 2 && parts[1] == "test" && r.Method == http.MethodPost {
+		var body struct {
+			Status string `json:"status"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024)).Decode(&body)
+		var hook core.HookConfig
+		found := false
+		for _, candidate := range s.Store.Get().Hooks {
+			if candidate.ID == id {
+				hook = candidate
+				found = true
+				break
+			}
+		}
+		if !found {
+			writeJSON(w, 404, map[string]string{"error": "Hook 不存在"})
+			return
+		}
+		if s.Callbacks.OnHookTest != nil {
+			s.Callbacks.OnHookTest(hook, core.NormalizeStatus(body.Status))
+		}
+		writeJSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
 	switch r.Method {

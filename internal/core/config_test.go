@@ -57,3 +57,17 @@ func TestNormalizeLimits(t *testing.T) {
 		t.Fatalf("character %+v", cfg.Character)
 	}
 }
+
+func TestWindowDefaultsAndNormalization(t *testing.T) {
+	cfg := DefaultConfig()
+	if cfg.App.WindowWidth != 520 || cfg.App.WindowHeight != 640 || cfg.App.WindowPosition != nil || cfg.App.WindowMaximized || cfg.App.WindowLayoutInitialized {
+		t.Fatalf("unexpected window defaults: %+v", cfg.App)
+	}
+	cfg.App.WindowWidth = 300
+	cfg.App.WindowHeight = 300
+	cfg.App.WindowPosition = &Position{X: 200000, Y: -200000}
+	cfg = NormalizeConfig(cfg)
+	if cfg.App.WindowWidth != 420 || cfg.App.WindowHeight != 480 || cfg.App.WindowPosition != nil {
+		t.Fatalf("unexpected normalized window config: %+v", cfg.App)
+	}
+}

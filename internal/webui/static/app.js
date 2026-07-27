@@ -1,55 +1,293 @@
-'use strict';
-let state;
-let editID = '';
-let uploadState = '';
-let toastTimer;
-let settingsTimer;
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
+import { api, copyText } from './js/api.js';
+import { toast } from './js/components.js';
+import { hookDrawer, renderPage, renderSidebar, renderTopbar } from './js/views.js';
 
-async function request(url, options = {}) {
-  const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body instanceof FormData ? {} : {'Content-Type':'application/json'}), ...(options.headers || {}) } });
-  const text = await response.text();
-  let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = {error:text}; }
-  if (!response.ok) throw new Error(data?.error || `请求失败：${response.status}`);
-  return data;
-}
-function toast(msg, error=false) { const el=$('#toast'); el.textContent=msg; el.className=`toast show${error?' error':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className='toast',2400); }
-function esc(v) { return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;'); }
-function showPage(page) { $$('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.page===page)); $$('.page').forEach(x=>x.classList.toggle('active',x.id===`page-${page}`)); }
-function base() { return $('#baseAddress')?.value || state.baseAddresses[0] || `http://127.0.0.1:${state.config.listener.port}`; }
-function hookURL(h) { return `${base()}/hook/${h.id}`; }
-async function copy(text,msg='已复制') { await navigator.clipboard.writeText(text); toast(msg); }
-function badges(h) { const x=[]; if(h.notify.success)x.push('<span class="badge success">成功</span>'); if(h.notify.failed)x.push('<span class="badge failed">失败</span>'); if(h.notify.warning)x.push('<span class="badge warning">警告</span>'); if(h.notify.info)x.push('<span class="badge">普通</span>'); return x.join('')||'<span class="badge">不提醒</span>'; }
-function renderHooks() {
-  $('#hookRows').innerHTML=state.config.hooks.map(h=>`<tr><td><div class="hook-name"><span class="hook-icon">⌁</span><div><strong>${esc(h.name)}</strong><small>${esc(h.id)}</small></div></div></td><td><div class="url-cell"><code>${esc(hookURL(h))}</code><button class="icon-button" data-action="copy" data-id="${esc(h.id)}">⧉</button></div></td><td><div class="badges">${badges(h)}</div></td><td><span class="status-pill${h.enabled?'':' off'}">● ${h.enabled?'已启用':'已停用'}</span></td><td><div class="actions"><button class="icon-button" data-action="toggle" data-id="${esc(h.id)}">◉</button><button class="icon-button" data-action="edit" data-id="${esc(h.id)}">✎</button><button class="icon-button" data-action="delete" data-id="${esc(h.id)}">⌫</button></div></td></tr>`).join('');
-  const old=$('#sampleHook').value; $('#sampleHook').innerHTML=state.config.hooks.map(h=>`<option value="${esc(h.id)}">${esc(h.name)}</option>`).join(''); if(state.config.hooks.some(h=>h.id===old))$('#sampleHook').value=old; renderCurl();
-}
-function renderCurl() { const h=state.config.hooks.find(x=>x.id===$('#sampleHook').value)||state.config.hooks[0]; if(!h)return; const body=JSON.stringify({status:'success',title:`${h.name}完成`,message:'任务执行成功',host:'192.168.10.34',duration:'5分02秒'},null,2).replaceAll("'","'\\''"); $('#curlExample').textContent=`curl -X POST '${hookURL(h)}' \\\n  -H 'Authorization: Bearer ${h.token}' \\\n  -H 'Content-Type: application/json' \\\n  -d '${body}'`; }
-function renderServer() { const s=state.listenerState,c=$('#serverCard'),picker=$('#baseAddress'),selected=picker.value; c.classList.toggle('running',!!s.running); c.classList.toggle('error',!!s.error); c.querySelector('strong').textContent=s.running?'Hook 监听中':s.error?'监听失败':'Hook 已停止'; c.querySelector('small').textContent=s.error||`${state.config.listener.host}:${state.config.listener.port}`; const addresses=state.baseAddresses.length?state.baseAddresses:[`http://127.0.0.1:${state.config.listener.port}`]; picker.innerHTML=addresses.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join(''); if(addresses.includes(selected))picker.value=selected; }
-function renderCharacter() { const c=state.config.character; $('#packageName').textContent=c.packageName; $('#characterEnabled').checked=c.enabled; $('#characterWidth').value=c.width; $('#characterHeight').value=c.height; $('#characterOpacity').value=Math.round(c.opacity*100); $('#characterWidthValue').textContent=`${c.width}px`; $('#characterHeightValue').textContent=`${c.height}px`; $('#characterOpacityValue').textContent=`${Math.round(c.opacity*100)}%`; $('#alwaysOnTop').checked=c.alwaysOnTop; $('#clickThrough').checked=c.clickThrough; $('#characterPreview').src=`/api/character/image?state=idle&t=${Date.now()}`; const names={idle:'待机动画',success:'成功动画',failed:'失败动画',warning:'警告动画'}; $('#animationGrid').innerHTML=Object.entries(names).map(([k,v])=>`<div class="animation-item"><strong>${v}</strong><small>${esc(c.animations[k]?.split(/[\\/]/).pop()||'使用默认动画')}</small><button class="button subtle upload-animation" data-state="${k}">选择文件</button></div>`).join(''); }
-function renderSettings() { const c=state.config; $('#systemNotification').checked=c.notifications.system; $('#soundNotification').checked=c.notifications.sound; $('#characterNotification').checked=c.notifications.character; $('#duration').value=String(c.notifications.durationMs); $('#listenerEnabled').checked=c.listener.enabled; $('#listenerPort').value=c.listener.port; $('#listenerHost').value=c.listener.host; $('#autoStart').checked=c.app.autoStart; $('#minimizeToTray').checked=c.app.minimizeToTray; $('#version').textContent=state.appVersion; }
-function render() { renderServer(); renderHooks(); renderCharacter(); renderSettings(); }
-async function load() { state=await request('/api/state'); render(); }
-function openModal(h=null) { editID=h?.id||''; $('#modal').classList.remove('hidden'); $('#modalTitle').textContent=h?'编辑 Hook':'新增 Hook'; $('#originalId').value=editID; $('#hookName').value=h?.name||''; $('#hookId').value=h?.id||''; $('#hookId').readOnly=!!h; $('#hookToken').value=h?.token||'保存后自动生成'; $('#newToken').disabled=!h; $('#hookEnabled').checked=h?.enabled??true; $('#nSuccess').checked=h?.notify.success??true; $('#nFailed').checked=h?.notify.failed??true; $('#nWarning').checked=h?.notify.warning??true; $('#nInfo').checked=h?.notify.info??true; $('#hookNote').value=h?.note||''; setTimeout(()=>$('#hookName').focus(),30); }
-function closeModal(){ $('#modal').classList.add('hidden'); }
-function characterPatch(){return{character:{enabled:$('#characterEnabled').checked,width:+$('#characterWidth').value,height:+$('#characterHeight').value,opacity:+$('#characterOpacity').value/100,alwaysOnTop:$('#alwaysOnTop').checked,clickThrough:$('#clickThrough').checked}}}
-function notificationPatch(){return{notifications:{system:$('#systemNotification').checked,sound:$('#soundNotification').checked,character:$('#characterNotification').checked,durationMs:+$('#duration').value}}}
-function delayed(patchFn){clearTimeout(settingsTimer); settingsTimer=setTimeout(async()=>{try{state=await request('/api/settings',{method:'POST',body:JSON.stringify(patchFn())});render();toast('设置已保存')}catch(e){toast(e.message,true)}},250)}
+let state = null;
+let page = location.hash.slice(1) || 'overview';
+let drawer = null;
+let searchTimer = 0;
+let settingsTimer = 0;
+const ui = { hookSearch: '', hookFilter: 'all', previewState: 'idle', previewBackground: 'light', codeType: 'curl' };
+const validPages = new Set(['overview', 'hooks', 'character', 'notifications', 'app', 'diagnostics', 'about']);
 
-$$('.nav-item').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
-$('#addHook').onclick=()=>openModal(); $('#closeModal').onclick=closeModal; $('#cancelModal').onclick=closeModal; $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
-$('#hookForm').onsubmit=async e=>{e.preventDefault();const payload={id:$('#hookId').value.trim(),name:$('#hookName').value.trim(),enabled:$('#hookEnabled').checked,note:$('#hookNote').value,notify:{success:$('#nSuccess').checked,failed:$('#nFailed').checked,warning:$('#nWarning').checked,info:$('#nInfo').checked}};try{if(editID)await request(`/api/hooks/${encodeURIComponent(editID)}`,{method:'PUT',body:JSON.stringify(payload)});else await request('/api/hooks',{method:'POST',body:JSON.stringify(payload)});closeModal();await load();toast('Hook 已保存')}catch(err){toast(err.message,true)}};
-$('#newToken').onclick=async()=>{if(!editID||!confirm('旧 Token 将立即失效，确定重新生成吗？'))return;try{const x=await request(`/api/hooks/${encodeURIComponent(editID)}/token`,{method:'POST',body:'{}'});$('#hookToken').value=x.token;await load();toast('Token 已重新生成')}catch(e){toast(e.message,true)}};
-$('#hookRows').onclick=async e=>{const b=e.target.closest('[data-action]');if(!b)return;const h=state.config.hooks.find(x=>x.id===b.dataset.id);if(!h)return;try{if(b.dataset.action==='copy')await copy(hookURL(h),'Hook 地址已复制');if(b.dataset.action==='edit')openModal(h);if(b.dataset.action==='toggle'){await request(`/api/hooks/${h.id}`,{method:'PUT',body:JSON.stringify({name:h.name,enabled:!h.enabled,note:h.note,notify:h.notify})});await load()}if(b.dataset.action==='delete'){if(!confirm(`确定删除“${h.name}”吗？`))return;await request(`/api/hooks/${h.id}`,{method:'DELETE'});await load();toast('Hook 已删除')}}catch(err){toast(err.message,true)}};
-$('#sampleHook').onchange=renderCurl; $('#baseAddress').onchange=renderHooks; $('#copyCurl').onclick=()=>copy($('#curlExample').textContent,'curl 命令已复制'); $('#copyBase').onclick=()=>copy(base(),'监听地址已复制');
-['#characterEnabled','#characterWidth','#characterHeight','#characterOpacity','#alwaysOnTop','#clickThrough'].forEach(s=>$(s).oninput=()=>{$('#characterWidthValue').textContent=`${$('#characterWidth').value}px`;$('#characterHeightValue').textContent=`${$('#characterHeight').value}px`;$('#characterOpacityValue').textContent=`${$('#characterOpacity').value}%`;delayed(characterPatch)});
-$('#animationGrid').onclick=e=>{const b=e.target.closest('.upload-animation');if(!b)return;uploadState=b.dataset.state;$('#animationFile').value='';$('#animationFile').click()};
-$('#animationFile').onchange=async()=>{const f=$('#animationFile').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);try{state=await request(`/api/character/upload?state=${uploadState}`,{method:'POST',body:fd});render();toast('动画已更新')}catch(e){toast(e.message,true)}};
-$$('.preview').forEach(b=>b.onclick=()=>$('#characterPreview').src=`/api/character/image?state=${b.dataset.state}&t=${Date.now()}`);
-$('#resetCharacter').onclick=async()=>{if(!confirm('确定恢复默认角色吗？'))return;state=await request('/api/character/reset',{method:'POST',body:'{}'});render();toast('已恢复默认角色')};
-['#systemNotification','#soundNotification','#characterNotification','#duration'].forEach(s=>$(s).onchange=()=>delayed(notificationPatch));
-$$('[data-test]').forEach(b=>b.onclick=async()=>{await request('/api/test',{method:'POST',body:JSON.stringify({status:b.dataset.test})});toast('测试通知已发送')});
-$('#saveGeneral').onclick=async()=>{try{state=await request('/api/settings',{method:'POST',body:JSON.stringify({listener:{enabled:$('#listenerEnabled').checked,host:$('#listenerHost').value,port:+$('#listenerPort').value},app:{autoStart:$('#autoStart').checked,minimizeToTray:$('#minimizeToTray').checked}})});render();toast('通用设置已保存')}catch(e){toast(e.message,true)}};
-document.onkeydown=e=>{if(e.key==='Escape')closeModal()};
-load().catch(e=>toast(e.message,true)); setInterval(()=>request('/api/state').then(x=>{state=x;renderServer()}).catch(()=>{}),5000);
+function setPage(next) {
+  page = validPages.has(next) ? next : 'overview';
+  if (location.hash !== `#${page}`) history.replaceState(null, '', `#${page}`);
+  drawer = null;
+  render();
+}
+
+function render() {
+  if (!state) return;
+  document.querySelector('#sidebar').innerHTML = renderSidebar(state, page);
+  document.querySelector('#topbar').innerHTML = renderTopbar(page, state);
+  document.querySelector('#page-content').innerHTML = renderPage(page, state, ui);
+  document.querySelector('#drawer-root').innerHTML = drawer ? hookDrawer(state, drawer.hook, drawer.mode, drawer.codeType) : '';
+}
+
+function renderPageOnly() {
+  if (!state) return;
+  document.querySelector('#page-content').innerHTML = renderPage(page, state, ui);
+}
+
+async function load(showError = true) {
+  try {
+    state = await api.state();
+    render();
+  } catch (error) {
+    if (showError) toast(error.message, 'error');
+  }
+}
+
+function findHook(id) {
+  return state?.config?.hooks?.find((hook) => hook.id === id);
+}
+
+function openDrawer(id = '', mode = 'edit') {
+  drawer = { hook: id ? findHook(id) : null, mode, codeType: ui.codeType };
+  render();
+}
+
+function closeDrawer() {
+  drawer = null;
+  render();
+}
+
+async function updateSettings(patch, message = '设置已保存') {
+  try {
+    state = await api.settings(patch);
+    render();
+    toast(message, 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function settingPatch(path, value) {
+  const [group, key] = path.split('.');
+  if (!group || !key) return null;
+  return { [group]: { [key]: value } };
+}
+
+async function handleAction(actionElement) {
+  const action = actionElement.dataset.action;
+  const id = actionElement.dataset.hookId;
+  try {
+    if (action === 'refresh') return load();
+    if (action === 'add-hook') return openDrawer('', 'create');
+    if (action === 'close-drawer') return closeDrawer();
+    if (action === 'copy-global') {
+      const endpoint = `${String(state.baseAddresses?.[0] || '').replace(/\/$/, '')}/api/hook`;
+      await copyText(endpoint);
+      return toast('全局接收地址已复制', 'success');
+    }
+    if (action === 'copy-hook') {
+      const hook = findHook(id);
+      const endpoint = `${String(state.baseAddresses?.[0] || '').replace(/\/$/, '')}/hook/${encodeURIComponent(id)}`;
+      await copyText(endpoint);
+      return toast(`「${hook?.name || id}」地址已复制`, 'success');
+    }
+    if (action === 'copy-token') {
+      const hook = findHook(id);
+      await copyText(hook?.token || '');
+      return toast('Token 已复制', 'success');
+    }
+    if (action === 'edit') return openDrawer(id, 'edit');
+    if (action === 'test') {
+      await api.testHook(id, 'success');
+      return toast('已发送当前 Hook 的成功测试通知', 'success');
+    }
+    if (action === 'delete' || action === 'delete-from-drawer') {
+      if (!window.confirm('确定删除这个 Hook 吗？删除后地址和 Token 将失效。')) return;
+      state = await api.deleteHook(id);
+      drawer = null;
+      render();
+      return toast('Hook 已删除', 'success');
+    }
+    if (action === 'regenerate-token') {
+      if (!window.confirm('重新生成 Token 后，旧 Token 会立即失效。继续吗？')) return;
+      await api.regenerateToken(id);
+      state = await api.state();
+      if (drawer) drawer.hook = findHook(id);
+      render();
+      return toast('Token 已重新生成', 'success');
+    }
+    if (action === 'test-notification') {
+      await api.testNotification('success');
+      return toast('已发送成功测试提醒', 'success');
+    }
+    if (action === 'test-sound') {
+      await api.testNotification('success');
+      return toast('已发送测试提醒，声音是否播放取决于声音开关', 'success');
+    }
+    if (action === 'test-character') {
+      await api.testNotification('success');
+      return toast('已发送角色动画测试提醒', 'success');
+    }
+    if (action === 'toggle-character') {
+      return updateSettings({ character: { enabled: !state.config.character.enabled } }, '桌面角色显示状态已更新');
+    }
+    if (action === 'reset-character') {
+      if (!window.confirm('删除当前自定义角色素材并恢复默认角色吗？')) return;
+      state = await api.resetCharacter();
+      render();
+      return toast('已恢复默认角色', 'success');
+    }
+    if (action === 'import-package') {
+      document.querySelector('#package-input').click();
+      return;
+    }
+    if (action === 'upload-animation') {
+      const status = actionElement.dataset.uploadState;
+      if (status === 'running') return toast('执行中动画暂未配置', 'info');
+      const input = document.querySelector('#asset-input');
+      input.dataset.uploadState = status;
+      input.value = '';
+      input.click();
+      return;
+    }
+    if (action === 'copy-diagnostics') {
+      await copyText(actionElement.dataset.diagnostics || '');
+      return toast('诊断信息已复制', 'success');
+    }
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function handleSetting(element) {
+  const path = element.dataset.setting;
+  let value = element.value;
+  if (element.type === 'number' || path.endsWith('port') || path.endsWith('durationMs')) value = Number(value);
+  if (path === 'notifications.durationMs') value = Number(value);
+  await updateSettings(settingPatch(path, value));
+}
+
+async function handleToggle(element) {
+  const path = element.dataset.settingToggle || element.dataset.notifyGlobal;
+  const next = element.type === 'checkbox' ? element.checked : element.getAttribute('aria-pressed') !== 'true';
+  if (element.type !== 'checkbox') element.setAttribute('aria-pressed', String(next));
+  const patch = settingPatch(path.startsWith('notifications.') ? path : path.includes('.') ? path : `notifications.${path}`, next);
+  if (path === 'listener.enabled') patch.listener = { enabled: next };
+  if (path === 'character.enabled') patch.character = { enabled: next };
+  if (path === 'character.alwaysOnTop') patch.character = { alwaysOnTop: next };
+  if (path === 'character.clickThrough') patch.character = { clickThrough: next };
+  if (path === 'app.autoStart') patch.app = { autoStart: next };
+  if (path === 'app.minimizeToTray') patch.app = { minimizeToTray: next };
+  if (path === 'notifications.system' || path === 'notifications.sound' || path === 'notifications.character' || ['system', 'sound', 'character'].includes(path)) patch.notifications = { [path.replace('notifications.', '')]: next };
+  await updateSettings(patch);
+}
+
+function scheduleSetting(path, value) {
+  window.clearTimeout(settingsTimer);
+  settingsTimer = window.setTimeout(() => {
+    if (path === 'character.width') return updateSettings({ character: { width: value, height: value } });
+    return updateSettings(settingPatch(path, value));
+  }, 220);
+}
+
+function handleHookSearch(element) {
+  ui.hookSearch = element.value;
+  window.clearTimeout(searchTimer);
+  searchTimer = window.setTimeout(renderPageOnly, 120);
+}
+
+async function submitHook(form) {
+  const data = new FormData(form);
+  const notify = {};
+  for (const key of ['success', 'failed', 'warning', 'info']) notify[key] = data.has(`notify-${key}`);
+  const enabledButton = form.querySelector('[data-form-toggle="enabled"]');
+  const input = { name: data.get('name'), enabled: enabledButton?.getAttribute('aria-pressed') === 'true', note: data.get('note'), notify };
+  try {
+    if (form.dataset.mode === 'create') {
+      input.id = data.get('id');
+      await api.createHook(input);
+      toast('Hook 已创建', 'success');
+    } else {
+      await api.updateHook(form.dataset.hookId, input);
+      toast('Hook 已保存', 'success');
+    }
+    state = await api.state();
+    drawer = null;
+    render();
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+async function onAssetSelected(input) {
+  const file = input.files?.[0];
+  const status = input.dataset.uploadState;
+  if (!file || !status) return;
+  try {
+    state = await api.uploadAnimation(status, file);
+    render();
+    toast(`${status} 素材已更新`, 'success');
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function onPackageSelected(input) {
+  if (input.files?.length) toast('角色包导入暂未支持；页面已预留 pet.json + spritesheet.webp 结构。', 'info');
+  input.value = '';
+}
+
+document.addEventListener('click', async (event) => {
+  const pageButton = event.target.closest('[data-page]');
+  if (pageButton) return setPage(pageButton.dataset.page);
+  const actionElement = event.target.closest('[data-action]');
+  if (actionElement) {
+    if (actionElement.dataset.action === 'close-drawer' && event.target.closest('[data-drawer]')) return;
+    return handleAction(actionElement);
+  }
+  const hookAction = event.target.closest('[data-hook-action]');
+  if (hookAction) return handleAction({ dataset: { action: hookAction.dataset.hookAction, hookId: hookAction.dataset.hookId } });
+  const previewState = event.target.closest('[data-preview-state]');
+  if (previewState) { ui.previewState = previewState.dataset.previewState; return renderPageOnly(); }
+  const background = event.target.closest('[data-preview-background]');
+  if (background) { ui.previewBackground = background.dataset.previewBackground; return renderPageOnly(); }
+  const codeTab = event.target.closest('[data-code-type]');
+  if (codeTab && drawer) { drawer.codeType = codeTab.dataset.codeType; return render(); }
+  const formToggle = event.target.closest('[data-form-toggle]');
+  if (formToggle) {
+    const pressed = formToggle.getAttribute('aria-pressed') === 'true';
+    formToggle.setAttribute('aria-pressed', String(!pressed));
+  }
+  const settingToggle = event.target.closest('[data-setting-toggle], [data-notify-global]');
+  if (settingToggle) return handleToggle(settingToggle);
+});
+
+document.addEventListener('input', (event) => {
+  if (event.target.matches('[data-hook-search]')) handleHookSearch(event.target);
+  if (event.target.matches('[data-setting-range]')) {
+    const path = event.target.dataset.settingRange;
+    let value = Number(event.target.value);
+    if (path === 'character.opacity') value = Math.max(0.3, Math.min(1, value));
+    scheduleSetting(path, value);
+    const output = event.target.parentElement.querySelector('output');
+    if (output) output.textContent = path === 'character.opacity' ? `${Math.round(value * 100)}%` : `${value} px`;
+  }
+});
+
+document.addEventListener('change', async (event) => {
+  if (event.target.matches('[data-hook-filter]')) { ui.hookFilter = event.target.value; return renderPageOnly(); }
+  if (event.target.matches('[data-setting]')) return handleSetting(event.target);
+  if (event.target.matches('[data-position]')) {
+    const x = Number(document.querySelector('[data-position="x"]')?.value);
+    const y = Number(document.querySelector('[data-position="y"]')?.value);
+    if (Number.isFinite(x) && Number.isFinite(y)) return updateSettings({ character: { position: { x, y } } }, '默认位置已保存');
+  }
+  if (event.target.matches('#asset-input')) return onAssetSelected(event.target);
+  if (event.target.matches('#package-input')) return onPackageSelected(event.target);
+});
+
+document.addEventListener('submit', (event) => {
+  if (event.target.matches('#hook-form')) { event.preventDefault(); return submitHook(event.target); }
+});
+
+window.addEventListener('hashchange', () => setPage(location.hash.slice(1)));
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && drawer) closeDrawer(); });
+
+load();
+window.setInterval(() => { if (!drawer) load(false); }, 5000);

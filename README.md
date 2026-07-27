@@ -105,7 +105,9 @@ curl --fail --show-error \
 - failed：失败状态
 - warning：警告状态
 
-GIF 会播放动画，PNG 会以静态图片显示。自定义文件保存在 %APPDATA%\HookReminder\characters\custom。
+GIF 会播放动画，PNG 会以静态图片显示。当前默认角色是白发蓝瞳猫娘桌面宠物，内置待机呼吸、成功弹跳、失败摇晃和警告提醒动作。桌面角色采用无边框透明窗口，默认置顶并停靠在屏幕右下角；关闭鼠标穿透后可以拖动，释放后会带惯性并吸附到屏幕边缘。
+
+角色支持 PetDex 风格的交互：左键拖动，双击打开主界面，右键轮换 idle、running、waving、waiting、review、jumping、success、warning、failed 状态。没有配置对应状态动画时，会回退到待机 GIF。自定义文件保存在 %APPDATA%\HookReminder\characters\custom。
 
 ## 开发与构建
 

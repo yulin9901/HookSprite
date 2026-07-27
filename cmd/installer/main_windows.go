@@ -47,6 +47,7 @@ func main() {
 	appPath := filepath.Join(installDir, "HookReminder.exe")
 	uninstallPath := filepath.Join(installDir, "Uninstall.exe")
 	createShortcuts(appPath)
+	registerToastAppID(appPath)
 	registerUninstall(appPath, uninstallPath)
 	configureFirewall(appPath)
 	cmd := exec.Command(appPath)
@@ -65,6 +66,12 @@ func hidden(name string, args ...string) *exec.Cmd {
 func createShortcuts(appPath string) {
 	script := fmt.Sprintf(`$w=New-Object -ComObject WScript.Shell;$targets=@([Environment]::GetFolderPath('Desktop'),(Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'));foreach($d in $targets){$s=$w.CreateShortcut((Join-Path $d 'Hook Reminder.lnk'));$s.TargetPath=%s;$s.WorkingDirectory=%s;$s.IconLocation=%s;$s.Save()}`, psQuote(appPath), psQuote(filepath.Dir(appPath)), psQuote(appPath))
 	_ = hidden("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script).Run()
+}
+
+func registerToastAppID(appPath string) {
+	key := `HKCU\Software\Classes\AppUserModelId\HookSprite`
+	_ = hidden("reg.exe", "add", key, "/v", "DisplayName", "/t", "REG_SZ", "/d", "HookSprite", "/f").Run()
+	_ = hidden("reg.exe", "add", key, "/v", "IconUri", "/t", "REG_SZ", "/d", "file:///"+strings.ReplaceAll(filepath.ToSlash(appPath), " ", "%20"), "/f").Run()
 }
 
 func registerUninstall(appPath, uninstallPath string) {

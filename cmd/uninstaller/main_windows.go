@@ -77,6 +77,7 @@ func removeShortcuts() {
 func unregister() {
 	_ = hidden("reg.exe", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hook Reminder`, "/f").Run()
 	_ = hidden("reg.exe", "delete", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "Hook Reminder", "/f").Run()
+	_ = hidden("reg.exe", "delete", `HKCU\Software\Classes\AppUserModelId\HookSprite`, "/f").Run()
 }
 func removeFirewall() {
 	script := `Start-Process -FilePath netsh.exe -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList @('advfirewall','firewall','delete','rule','name=Hook Reminder Webhook')`

@@ -28,22 +28,23 @@ type Paths struct {
 }
 
 type State struct {
-	Enabled            bool    `json:"enabled"`
-	Width              int     `json:"width"`
-	Height             int     `json:"height"`
-	Opacity            float64 `json:"opacity"`
-	AlwaysOnTop        bool    `json:"alwaysOnTop"`
-	ClickThrough       bool    `json:"clickThrough"`
-	X                  *int    `json:"x,omitempty"`
-	Y                  *int    `json:"y,omitempty"`
-	ImagePath          string  `json:"imagePath"`
-	Status             string  `json:"status"`
-	Title              string  `json:"title"`
-	Message            string  `json:"message"`
-	SystemNotification bool    `json:"systemNotification"`
-	Sound              bool    `json:"sound"`
-	SoundPath          string  `json:"soundPath"`
-	EventVersion       int64   `json:"eventVersion"`
+	Enabled            bool              `json:"enabled"`
+	Width              int               `json:"width"`
+	Height             int               `json:"height"`
+	Opacity            float64           `json:"opacity"`
+	AlwaysOnTop        bool              `json:"alwaysOnTop"`
+	ClickThrough       bool              `json:"clickThrough"`
+	X                  *int              `json:"x,omitempty"`
+	Y                  *int              `json:"y,omitempty"`
+	ImagePath          string            `json:"imagePath"`
+	AnimationPaths     map[string]string `json:"animationPaths"`
+	Status             string            `json:"status"`
+	Title              string            `json:"title"`
+	Message            string            `json:"message"`
+	SystemNotification bool              `json:"systemNotification"`
+	Sound              bool              `json:"sound"`
+	SoundPath          string            `json:"soundPath"`
+	EventVersion       int64             `json:"eventVersion"`
 }
 
 type Bridge struct {
@@ -67,6 +68,7 @@ type Position struct {
 func New(paths Paths) *Bridge { return &Bridge{paths: paths} }
 
 func (b *Bridge) Start(config core.Config) error {
+	b.stopPreviousHelper()
 	_ = os.Remove(b.paths.Command)
 	_ = os.Remove(b.paths.Position)
 	b.ApplyConfig(config)
@@ -92,6 +94,26 @@ func (b *Bridge) Start(config core.Config) error {
 	return nil
 }
 
+func (b *Bridge) stopPreviousHelper() {
+	data, err := os.ReadFile(b.paths.PID)
+	if err != nil {
+		return
+	}
+
+	pid, err := strconv.Atoi(string(data))
+	if err != nil || pid <= 0 || pid == os.Getpid() {
+		_ = os.Remove(b.paths.PID)
+		return
+	}
+
+	pidText := strconv.Itoa(pid)
+	script := `$p=Get-CimInstance Win32_Process -Filter "ProcessId=` + pidText + `";if($p -and $p.CommandLine -like '*desktop-helper.ps1*'){Stop-Process -Id ` + pidText + ` -Force}`
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-Command", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	_ = cmd.Run()
+	_ = os.Remove(b.paths.PID)
+}
+
 func (b *Bridge) animation(config core.Config, status string) string {
 	if p := config.Character.Animations[status]; p != "" {
 		if _, err := os.Stat(p); err == nil {
@@ -104,6 +126,14 @@ func (b *Bridge) animation(config core.Config, status string) string {
 	return b.paths.Assets["idle"]
 }
 
+func (b *Bridge) animationPaths(config core.Config) map[string]string {
+	paths := map[string]string{}
+	for _, status := range []string{"idle", "success", "failed", "warning"} {
+		paths[status] = b.animation(config, status)
+	}
+	return paths
+}
+
 func (b *Bridge) ApplyConfig(config core.Config) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -113,6 +143,7 @@ func (b *Bridge) ApplyConfig(config core.Config) {
 	b.state.Opacity = config.Character.Opacity
 	b.state.AlwaysOnTop = config.Character.AlwaysOnTop
 	b.state.ClickThrough = config.Character.ClickThrough
+	b.state.AnimationPaths = b.animationPaths(config)
 	if config.Character.Position != nil {
 		x, y := config.Character.Position.X, config.Character.Position.Y
 		b.state.X = &x
@@ -138,6 +169,7 @@ func (b *Bridge) Notify(config core.Config, event core.HookEvent) {
 	b.state.Opacity = config.Character.Opacity
 	b.state.AlwaysOnTop = config.Character.AlwaysOnTop
 	b.state.ClickThrough = config.Character.ClickThrough
+	b.state.AnimationPaths = b.animationPaths(config)
 	if config.Character.Position != nil {
 		x, y := config.Character.Position.X, config.Character.Position.Y
 		b.state.X = &x
